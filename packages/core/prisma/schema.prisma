@@ -1,0 +1,482 @@
+// eRechnung Studio database schema.
+//
+// Tenant isolation: every tenant table has `organization_id` and a Row-Level Security
+// policy (see migrations/*_rls). The application connects as the role `erechnung_app`,
+// which is subject to RLS; migrations run as the database owner.
+//
+// Money columns are BIGINT minor units (cents). Quantities, prices and rates are NUMERIC.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MemberRole {
+  OWNER
+  ACCOUNTANT
+  VIEWER
+}
+
+enum InvoiceType {
+  INVOICE
+  CREDIT_NOTE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  FINALIZED
+  SENT
+  PAID
+  CANCELLED
+}
+
+enum DocumentFormat {
+  XRECHNUNG_UBL
+  XRECHNUNG_CII
+  ZUGFERD
+  PDF
+  ORIGINAL
+}
+
+enum ProcessingStatus {
+  QUEUED
+  PROCESSING
+  VALID
+  INVALID
+  FAILED
+}
+
+enum ReceiveSource {
+  UPLOAD
+  EMAIL
+  API
+}
+
+enum ActorType {
+  USER
+  API_KEY
+  SYSTEM
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  locale       String   @default("de")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  memberships   Member[]
+  refreshTokens RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model Organization {
+  id                     String    @id @db.Uuid
+  name                   String
+  street                 String?
+  addressLine2           String?   @map("address_line2")
+  postCode               String?   @map("post_code")
+  city                   String?
+  countryCode            String    @default("DE") @map("country_code")
+  vatId                  String?   @map("vat_id")
+  taxNumber              String?   @map("tax_number")
+  registrationId         String?   @map("registration_id")
+  legalInfo              String?   @map("legal_info")
+  email                  String?
+  phone                  String?
+  contactName            String?   @map("contact_name")
+  iban                   String?
+  bic                    String?
+  bankName               String?   @map("bank_name")
+  logoKey                String?   @map("logo_key")
+  invoiceNumberFormat    String    @default("RE-{YYYY}-{SEQ:5}") @map("invoice_number_format")
+  creditNoteNumberFormat String    @default("GS-{YYYY}-{SEQ:5}") @map("credit_note_number_format")
+  numberingResetsYearly  Boolean   @default(true) @map("numbering_resets_yearly")
+  paymentTermsDays       Int       @default(14) @map("payment_terms_days")
+  smallBusiness          Boolean   @default(false) @map("small_business")
+  smallBusinessText      String?   @map("small_business_text")
+  reverseChargeText      String?   @map("reverse_charge_text")
+  intraCommunityText     String?   @map("intra_community_text")
+  onboardedAt            DateTime? @map("onboarded_at") @db.Timestamptz(3)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  members          Member[]
+  invitations      Invitation[]
+  customers        Customer[]
+  products         Product[]
+  invoices         Invoice[]
+  receivedInvoices ReceivedInvoice[]
+
+  @@map("organizations")
+}
+
+model Member {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  userId         String     @map("user_id") @db.Uuid
+  role           MemberRole
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@map("members")
+}
+
+model Invitation {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  email          String
+  role           MemberRole
+  tokenHash      String     @unique @map("token_hash")
+  expiresAt      DateTime   @map("expires_at") @db.Timestamptz(3)
+  acceptedAt     DateTime?  @map("accepted_at") @db.Timestamptz(3)
+  createdById    String     @map("created_by_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("invitations")
+}
+
+/// Gapless counters, locked with SELECT ... FOR UPDATE while a number is assigned.
+model NumberCounter {
+  organizationId String @map("organization_id") @db.Uuid
+  series         String
+  period         Int
+  value          Int    @default(0)
+
+  @@id([organizationId, series, period])
+  @@map("number_counters")
+}
+
+model Customer {
+  id                      String   @id @default(uuid()) @db.Uuid
+  organizationId          String   @map("organization_id") @db.Uuid
+  customerNumber          String?  @map("customer_number")
+  name                    String
+  contactName             String?  @map("contact_name")
+  email                   String?
+  phone                   String?
+  street                  String?
+  addressLine2            String?  @map("address_line2")
+  postCode                String?  @map("post_code")
+  city                    String?
+  countryCode             String   @default("DE") @map("country_code")
+  vatId                   String?  @map("vat_id")
+  /// BT-10; the Leitweg-ID for public sector customers.
+  buyerReference          String?  @map("buyer_reference")
+  electronicAddress       String?  @map("electronic_address")
+  electronicAddressScheme String?  @map("electronic_address_scheme")
+  publicSector            Boolean  @default(false) @map("public_sector")
+  paymentTermsDays        Int?     @map("payment_terms_days")
+  archived                Boolean  @default(false)
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoices     Invoice[]
+
+  @@index([organizationId, name])
+  @@map("customers")
+}
+
+model Product {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  sku            String?
+  name           String
+  description    String?
+  unitCode       String   @default("C62") @map("unit_code")
+  unitPrice      Decimal  @map("unit_price") @db.Decimal(19, 6)
+  vatCategory    String   @default("S") @map("vat_category")
+  vatRate        Decimal  @default(19) @map("vat_rate") @db.Decimal(5, 2)
+  archived       Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, name])
+  @@map("products")
+}
+
+model Invoice {
+  id                     String        @id @default(uuid()) @db.Uuid
+  organizationId         String        @map("organization_id") @db.Uuid
+  type                   InvoiceType   @default(INVOICE)
+  status                 InvoiceStatus @default(DRAFT)
+  /// Assigned on finalize; NULL while DRAFT.
+  number                 String?
+  customerId             String        @map("customer_id") @db.Uuid
+  issueDate              DateTime      @map("issue_date") @db.Date
+  dueDate                DateTime?     @map("due_date") @db.Date
+  deliveryDate           DateTime?     @map("delivery_date") @db.Date
+  servicePeriodStart     DateTime?     @map("service_period_start") @db.Date
+  servicePeriodEnd       DateTime?     @map("service_period_end") @db.Date
+  currency               String        @default("EUR")
+  buyerReference         String?       @map("buyer_reference")
+  purchaseOrderReference String?       @map("purchase_order_reference")
+  note                   String?
+  paymentTerms           String?       @map("payment_terms")
+  originalInvoiceId      String?       @map("original_invoice_id") @db.Uuid
+  netCents               BigInt        @default(0) @map("net_cents")
+  vatCents               BigInt        @default(0) @map("vat_cents")
+  grossCents             BigInt        @default(0) @map("gross_cents")
+  dueCents               BigInt        @default(0) @map("due_cents")
+  /// Canonical EN 16931 invoice frozen at finalize; documents are generated from it.
+  snapshot               Json?
+  finalizedAt            DateTime?     @map("finalized_at") @db.Timestamptz(3)
+  sentAt                 DateTime?     @map("sent_at") @db.Timestamptz(3)
+  paidAt                 DateTime?     @map("paid_at") @db.Timestamptz(3)
+  cancelledAt            DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  createdById            String?       @map("created_by_id") @db.Uuid
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer        Customer      @relation(fields: [customerId], references: [id])
+  lines           InvoiceLine[]
+  documents       Document[]
+  originalInvoice Invoice?      @relation("CreditNotes", fields: [originalInvoiceId], references: [id])
+  creditNotes     Invoice[]     @relation("CreditNotes")
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  invoiceId      String   @map("invoice_id") @db.Uuid
+  position       Int
+  productId      String?  @map("product_id") @db.Uuid
+  name           String
+  description    String?
+  quantity       Decimal  @db.Decimal(19, 6)
+  unitCode       String   @default("C62") @map("unit_code")
+  unitPrice      Decimal  @map("unit_price") @db.Decimal(19, 6)
+  vatCategory    String   @map("vat_category")
+  vatRate        Decimal  @map("vat_rate") @db.Decimal(5, 2)
+  netCents       BigInt   @default(0) @map("net_cents")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+model Document {
+  id                 String           @id @default(uuid()) @db.Uuid
+  organizationId     String           @map("organization_id") @db.Uuid
+  invoiceId          String?          @map("invoice_id") @db.Uuid
+  receivedInvoiceId  String?          @map("received_invoice_id") @db.Uuid
+  format             DocumentFormat
+  status             ProcessingStatus @default(QUEUED)
+  storageKey         String?          @map("storage_key")
+  sha256             String?
+  size               Int?
+  mimeType           String?          @map("mime_type")
+  fileName           String?          @map("file_name")
+  failureReason      String?          @map("failure_reason")
+  attempts           Int              @default(0)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  invoice          Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  receivedInvoice  ReceivedInvoice?  @relation(fields: [receivedInvoiceId], references: [id], onDelete: Cascade)
+  validationReport ValidationReport?
+
+  @@unique([invoiceId, format])
+  @@index([organizationId, status])
+  @@map("documents")
+}
+
+model ValidationReport {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  documentId       String   @unique @map("document_id") @db.Uuid
+  valid            Boolean
+  scenario         String?
+  errors           Json
+  warnings         Json
+  validatorVersion String?  @map("validator_version")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@map("validation_reports")
+}
+
+model ReceivedInvoice {
+  id               String           @id @default(uuid()) @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  source           ReceiveSource
+  status           ProcessingStatus @default(QUEUED)
+  detectedFormat   DocumentFormat?  @map("detected_format")
+  syntax           String?
+  originalFileName String           @map("original_file_name")
+  supplierName     String?          @map("supplier_name")
+  invoiceNumber    String?          @map("invoice_number")
+  issueDate        DateTime?        @map("issue_date") @db.Date
+  dueDate          DateTime?        @map("due_date") @db.Date
+  currency         String?
+  netCents         BigInt?          @map("net_cents")
+  vatCents         BigInt?          @map("vat_cents")
+  grossCents       BigInt?          @map("gross_cents")
+  dueCents         BigInt?          @map("due_cents")
+  iban             String?
+  parsed           Json?
+  failureReason    String?          @map("failure_reason")
+  receivedAt       DateTime         @default(now()) @map("received_at") @db.Timestamptz(3)
+  createdById      String?          @map("created_by_id") @db.Uuid
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documents    Document[]
+
+  @@index([organizationId, receivedAt])
+  @@map("received_invoices")
+}
+
+/// Append-only: UPDATE and DELETE are revoked for the application role.
+model ArchiveEntry {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  seq               Int
+  kind              String
+  documentId        String?  @map("document_id") @db.Uuid
+  receivedInvoiceId String?  @map("received_invoice_id") @db.Uuid
+  invoiceNumber     String?  @map("invoice_number")
+  fileName          String   @map("file_name")
+  storageKey        String   @map("storage_key")
+  mimeType          String   @map("mime_type")
+  size              Int
+  sha256            String
+  prevHash          String   @map("prev_hash")
+  chainHash         String   @map("chain_hash")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, seq])
+  @@map("archive_entries")
+}
+
+/// Append-only: UPDATE and DELETE are revoked for the application role.
+model AuditEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  actorType      ActorType @map("actor_type")
+  actorId        String?   @map("actor_id")
+  actorLabel     String?   @map("actor_label")
+  action         String
+  entityType     String    @map("entity_type")
+  entityId       String?   @map("entity_id")
+  metadata       Json      @default("{}")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, entityType, entityId])
+  @@map("audit_events")
+}
+
+model ApiKey {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  name           String
+  prefix         String    @unique
+  secretHash     String    @map("secret_hash")
+  lastUsedAt     DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdById    String?   @map("created_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("api_keys")
+}
+
+model Webhook {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  url             String
+  /// AES-256-GCM encrypted signing secret (needed in plain text to sign deliveries).
+  secretEncrypted String   @map("secret_encrypted")
+  events          String[]
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  deliveries WebhookDelivery[]
+
+  @@map("webhooks")
+}
+
+model WebhookDelivery {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  webhookId      String    @map("webhook_id") @db.Uuid
+  eventId        String    @map("event_id")
+  eventType      String    @map("event_type")
+  payload        Json
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  responseStatus Int?      @map("response_status")
+  responseBody   String?   @map("response_body")
+  error          String?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deliveredAt    DateTime? @map("delivered_at") @db.Timestamptz(3)
+
+  webhook Webhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@unique([webhookId, eventId])
+  @@index([organizationId, createdAt])
+  @@map("webhook_deliveries")
+}
+
+model IdempotencyKey {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  key            String
+  method         String
+  path           String
+  requestHash    String   @map("request_hash")
+  responseStatus Int      @map("response_status")
+  responseBody   Json     @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, key])
+  @@map("idempotency_keys")
+}
+
+/// Transactional outbox: written in the same transaction as the change, relayed to BullMQ.
+model OutboxEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  type           String
+  payload        Json
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt    DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  @@index([processedAt, createdAt])
+  @@map("outbox_events")
+}

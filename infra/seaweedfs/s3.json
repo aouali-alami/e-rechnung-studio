@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "erechnung",
+      "credentials": [{ "accessKey": "erechnung", "secretKey": "erechnung-dev-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
