@@ -1,0 +1,719 @@
+# ------------------------------------------------------
+# THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
+# ------------------------------------------------------
+
+enum ActorType {
+  API_KEY
+  SYSTEM
+  USER
+}
+
+type ApiKey {
+  createdAt: DateTime!
+  id: ID!
+  lastUsedAt: DateTime
+  name: String!
+  prefix: String!
+  revokedAt: DateTime
+}
+
+type ArchiveEntry {
+  chainHash: String!
+  createdAt: DateTime!
+  fileName: String!
+  id: ID!
+  invoiceNumber: String
+  kind: String!
+  mimeType: String!
+  prevHash: String!
+  seq: Int!
+  sha256: String!
+  size: Int!
+}
+
+type ArchiveEntryPage {
+  nodes: [ArchiveEntry!]!
+  total: Int!
+}
+
+type ArchiveYear {
+  documents: Int!
+  issued: Int!
+  received: Int!
+  year: Int!
+}
+
+type AuditEvent {
+  action: String!
+  actorLabel: String
+  actorType: ActorType!
+  createdAt: DateTime!
+  entityId: String
+  entityType: String!
+  id: ID!
+  metadata: JSON!
+}
+
+type AuditEventConnection {
+  edges: [AuditEventEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type AuditEventEdge {
+  cursor: String!
+  node: AuditEvent!
+}
+
+type BrokenChainEntry {
+  entryId: String!
+  reason: String!
+  seq: Int!
+}
+
+"""Amount in minor units (hundredths), as a JSON integer up to 2^53 - 1"""
+scalar Cents
+
+type ChainVerification {
+  brokenAt: BrokenChainEntry
+  entries: Int!
+  lastHash: String!
+  valid: Boolean!
+}
+
+type CreatedApiKey {
+  apiKey: ApiKey!
+
+  """The full key. It is shown only once."""
+  secret: String!
+}
+
+type CreatedWebhook {
+  """Signing secret for the X-Signature header. It is shown only once."""
+  secret: String!
+  webhook: Webhook!
+}
+
+type Customer {
+  addressLine2: String
+
+  """BT-10; the Leitweg-ID for public sector customers"""
+  buyerReference: String
+  city: String
+  contactName: String
+  countryCode: String!
+  createdAt: DateTime!
+  customerNumber: String
+  electronicAddress: String
+  electronicAddressScheme: String
+  email: String
+  id: ID!
+  name: String!
+  paymentTermsDays: Int
+  phone: String
+  postCode: String
+  publicSector: Boolean!
+  street: String
+  vatId: String
+}
+
+type CustomerConnection {
+  edges: [CustomerEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type CustomerEdge {
+  cursor: String!
+  node: Customer!
+}
+
+input CustomerInput {
+  addressLine2: String
+  buyerReference: String
+  city: String
+  contactName: String
+  countryCode: String! = "DE"
+  customerNumber: String
+  electronicAddress: String
+  electronicAddressScheme: String
+  email: String
+  name: String!
+  paymentTermsDays: Int
+  phone: String
+  postCode: String
+  publicSector: Boolean! = false
+  street: String
+  vatId: String
+}
+
+type Dashboard {
+  countsByStatus: [StatusCount!]!
+  onboarded: Boolean!
+  openAmount: Money!
+  openCount: Int!
+  overdueAmount: Money!
+  overdueCount: Int!
+  recentReceived: [ReceivedInvoice!]!
+  validationProblems: [ValidationProblem!]!
+}
+
+"""Calendar date in ISO 8601 format, e.g. 2025-04-01"""
+scalar Date
+
+"""Point in time in ISO 8601 format with time zone"""
+scalar DateTime
+
+"""
+Exact decimal number as a string, e.g. "1.5" or "95.0000"
+"""
+scalar Decimal
+
+union DeleteDraftInvoiceResult = DeletedInvoice | InvoiceNotEditable
+
+type DeletedInvoice {
+  id: ID!
+}
+
+type Document {
+  """
+  Short-lived signed URL to the REST download endpoint; null until the file exists
+  """
+  downloadUrl: String
+  failureReason: String
+  fileName: String
+  format: DocumentFormat!
+  id: ID!
+  sha256: String
+  size: Int
+  status: ProcessingStatus!
+  updatedAt: DateTime!
+  validation: ValidationReport
+}
+
+enum DocumentFormat {
+  ORIGINAL
+  PDF
+  XRECHNUNG_CII
+  XRECHNUNG_UBL
+  ZUGFERD
+}
+
+union FinalizeInvoiceResult = Invoice | InvoiceNotEditable | InvoiceValidationFailed | NumberingConflict
+
+type Invitation {
+  """Only returned right after creating the invitation"""
+  acceptUrl: String
+  email: String!
+  expiresAt: DateTime!
+  id: ID!
+  role: MemberRole!
+}
+
+type Invoice {
+  """Amount due (cached), for lists"""
+  amountDue: Money!
+  auditTrail(last: Int! = 10): [AuditEvent!]!
+  buyerReference: String
+  cancelledAt: DateTime
+
+  """The canonical EN 16931 invoice (for the preview)"""
+  canonical: JSON
+
+  """Credit notes that correct this invoice"""
+  correctedBy: [Invoice!]!
+  createdAt: DateTime!
+  currency: String!
+  customer: Customer!
+  deliveryDate: Date
+  documents: [Document!]!
+  dueDate: Date
+  finalizedAt: DateTime
+
+  """Gross total (cached), for lists"""
+  grossAmount: Money!
+  id: ID!
+  issueDate: Date!
+
+  """Pre-validation of a draft: what would block finalize"""
+  issues: [ValidationIssue!]!
+  lines: [InvoiceLine!]!
+  note: String
+
+  """Assigned on finalize; null while DRAFT"""
+  number: String
+  originalInvoice: Invoice
+  paidAt: DateTime
+  paymentTerms: String
+  purchaseOrderReference: String
+  sentAt: DateTime
+  servicePeriodEnd: Date
+  servicePeriodStart: Date
+  status: InvoiceStatus!
+
+  """Null while the draft has invalid numbers"""
+  totals: InvoiceTotals
+  type: InvoiceType!
+  updatedAt: DateTime!
+  vatBreakdown: [VatBreakdown!]!
+}
+
+type InvoiceConnection {
+  edges: [InvoiceEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type InvoiceEdge {
+  cursor: String!
+  node: Invoice!
+}
+
+input InvoiceFilterInput {
+  customerId: String
+  issuedFrom: Date
+  issuedTo: Date
+  search: String
+  status: InvoiceStatus
+  type: InvoiceType
+}
+
+input InvoiceInput {
+  buyerReference: String
+  currency: String! = "EUR"
+  customerId: String!
+  deliveryDate: Date
+  dueDate: Date
+  issueDate: Date!
+  lines: [InvoiceLineInput!]! = []
+  note: String
+  paymentTerms: String
+  purchaseOrderReference: String
+  servicePeriodEnd: Date
+  servicePeriodStart: Date
+}
+
+type InvoiceLine {
+  description: String
+  id: ID!
+  name: String!
+  netAmount: Money!
+  position: Int!
+  productId: String
+  quantity: Decimal!
+  unitCode: String!
+  unitPrice: Decimal!
+  vatCategory: String!
+  vatRate: Decimal!
+}
+
+input InvoiceLineInput {
+  description: String
+  name: String!
+  productId: String
+  quantity: Decimal!
+  unitCode: String! = "C62"
+  unitPrice: Decimal!
+  vatCategory: String! = "S"
+  vatRate: Decimal! = "19"
+}
+
+"""The invoice is no longer a draft (or not in a state that allows this)"""
+type InvoiceNotEditable {
+  message: String!
+  status: InvoiceStatus!
+}
+
+enum InvoiceStatus {
+  CANCELLED
+  DRAFT
+  FINALIZED
+  PAID
+  SENT
+}
+
+"""Document totals (BG-22) as calculated by the EN 16931 rules"""
+type InvoiceTotals {
+  allowanceTotal: Money!
+  amountDue: Money!
+  chargeTotal: Money!
+  lineNetTotal: Money!
+  paidAmount: Money!
+  totalWithVat: Money!
+  totalWithoutVat: Money!
+  vatTotal: Money!
+}
+
+union InvoiceTransitionResult = Invoice | InvoiceNotEditable
+
+enum InvoiceType {
+  CREDIT_NOTE
+  INVOICE
+}
+
+"""Business validation failed; nothing was changed and no number was used"""
+type InvoiceValidationFailed {
+  issues: [ValidationIssue!]!
+  message: String!
+}
+
+"""
+JSON value; for invoices it has the shape of the canonical EN 16931 model
+"""
+scalar JSON
+
+type Me {
+  memberships: [Membership!]!
+  organizationId: String!
+  role: MemberRole!
+
+  """Null when authenticated with an API key"""
+  user: User
+}
+
+type Member {
+  createdAt: DateTime!
+  email: String!
+  id: ID!
+  name: String!
+  role: MemberRole!
+  userId: String!
+}
+
+enum MemberRole {
+  ACCOUNTANT
+  OWNER
+  VIEWER
+}
+
+type Membership {
+  organizationId: String!
+  organizationName: String!
+  role: MemberRole!
+}
+
+"""An amount in minor units with its currency"""
+type Money {
+  """Amount in cents (hundredths)"""
+  amount: Cents!
+
+  """ISO 4217 currency code"""
+  currency: String!
+}
+
+type Mutation {
+  archiveCustomer(id: ID!): Customer!
+  archiveProduct(id: ID!): Product!
+  changeMemberRole(memberId: ID!, role: MemberRole!): Member!
+  createApiKey(name: String!): CreatedApiKey!
+
+  """Creates a draft credit note (type 381) referencing the invoice"""
+  createCreditNote(invoiceId: ID!): InvoiceTransitionResult!
+  createCustomer(input: CustomerInput!): Customer!
+  createInvoice(input: InvoiceInput!): SaveDraftInvoiceResult!
+  createProduct(input: ProductInput!): Product!
+  createWebhook(input: WebhookInput!): CreatedWebhook!
+  deleteDraftInvoice(id: ID!): DeleteDraftInvoiceResult!
+  deleteWebhook(id: ID!): ID!
+
+  """
+  Validate, assign the next gapless number, lock, and queue document generation
+  """
+  finalizeInvoice(id: ID!): FinalizeInvoiceResult!
+
+  """Returns an invitation link to share with the new member"""
+  inviteMember(email: String!, role: MemberRole!): Invitation!
+  markInvoicePaid(id: ID!): InvoiceTransitionResult!
+  markInvoiceSent(id: ID!): InvoiceTransitionResult!
+  regenerateDocuments(id: ID!): InvoiceTransitionResult!
+  revokeApiKey(id: ID!): ApiKey!
+  updateCustomer(id: ID!, input: CustomerInput!): Customer!
+  updateDraftInvoice(id: ID!, input: InvoiceInput!): SaveDraftInvoiceResult!
+  updateOrganizationSettings(input: OrganizationSettingsInput!): Organization!
+  updateProduct(id: ID!, input: ProductInput!): Product!
+
+  """Recomputes the archive hash chain"""
+  verifyArchive(checkContent: Boolean! = false): ChainVerification!
+}
+
+"""The number derived from the format already exists"""
+type NumberingConflict {
+  message: String!
+  number: String!
+}
+
+type Organization {
+  addressLine2: String
+  bankName: String
+
+  """Bank details: owners and accountants only"""
+  bic: String
+  city: String
+  contactName: String
+  countryCode: String!
+  creditNoteNumberFormat: String!
+  email: String
+
+  """Bank details: owners and accountants only"""
+  iban: String
+  id: ID!
+  intraCommunityText: String
+  invitations: [Invitation!]!
+  invoiceNumberFormat: String!
+  legalInfo: String
+  members: [Member!]!
+  name: String!
+  numberingResetsYearly: Boolean!
+  onboardedAt: DateTime
+  paymentTermsDays: Int!
+  phone: String
+  postCode: String
+  registrationId: String
+  reverseChargeText: String
+  smallBusiness: Boolean!
+  smallBusinessText: String
+  street: String
+  taxNumber: String
+  vatId: String
+}
+
+input OrganizationSettingsInput {
+  addressLine2: String
+  bankName: String
+  bic: String
+  city: String
+  contactName: String
+  countryCode: String! = "DE"
+  creditNoteNumberFormat: String! = "GS-{YYYY}-{SEQ:5}"
+  email: String
+  iban: String
+  intraCommunityText: String
+  invoiceNumberFormat: String! = "RE-{YYYY}-{SEQ:5}"
+  legalInfo: String
+  name: String!
+  numberingResetsYearly: Boolean! = true
+  paymentTermsDays: Int! = 14
+  phone: String
+  postCode: String
+  registrationId: String
+  reverseChargeText: String
+  smallBusiness: Boolean! = false
+  smallBusinessText: String
+  street: String
+  taxNumber: String
+  vatId: String
+}
+
+type PageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+enum ProcessingStatus {
+  FAILED
+  INVALID
+  PROCESSING
+  QUEUED
+  VALID
+}
+
+type Product {
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  name: String!
+  sku: String
+  unitCode: String!
+  unitPrice: Decimal!
+  vatCategory: String!
+  vatRate: Decimal!
+}
+
+type ProductConnection {
+  edges: [ProductEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type ProductEdge {
+  cursor: String!
+  node: Product!
+}
+
+input ProductInput {
+  description: String
+  name: String!
+  sku: String
+  unitCode: String! = "C62"
+  unitPrice: Decimal!
+  vatCategory: String! = "S"
+  vatRate: Decimal! = "19"
+}
+
+type Query {
+  apiKeys: [ApiKey!]!
+  archiveEntries(first: Int! = 50, skip: Int! = 0, year: Int!): ArchiveEntryPage!
+  archiveYears: [ArchiveYear!]!
+  auditEvents(after: String, entityId: String, entityType: String, first: Int): AuditEventConnection!
+  customer(id: ID!): Customer!
+  customers(after: String, first: Int, search: String): CustomerConnection!
+  dashboard: Dashboard!
+  invoice(id: ID!): Invoice!
+  invoices(after: String, filter: InvoiceFilterInput, first: Int): InvoiceConnection!
+  me: Me!
+  organization: Organization!
+  products(after: String, first: Int, search: String): ProductConnection!
+  receivedInvoice(id: ID!): ReceivedInvoice!
+  receivedInvoices(after: String, first: Int, search: String, status: String): ReceivedInvoiceConnection!
+  webhooks: [Webhook!]!
+}
+
+enum ReceiveSource {
+  API
+  EMAIL
+  UPLOAD
+}
+
+type ReceivedInvoice {
+  currency: String
+  detectedFormat: DocumentFormat
+
+  """Signed URL to download the original file"""
+  downloadUrl: String
+  dueDate: Date
+  failureReason: String
+
+  """Visible to owners and accountants only"""
+  iban: String
+  id: ID!
+  invoiceNumber: String
+  issueDate: Date
+  originalFileName: String!
+
+  """Full canonical data for the readable view"""
+  parsed: JSON
+  receivedAt: DateTime!
+  source: ReceiveSource!
+  status: ProcessingStatus!
+  supplierName: String
+
+  """UBL_INVOICE, UBL_CREDIT_NOTE, CII or PDF"""
+  syntax: String
+  totals: InvoiceTotals
+  validation: ValidationReport
+}
+
+type ReceivedInvoiceConnection {
+  edges: [ReceivedInvoiceEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type ReceivedInvoiceEdge {
+  cursor: String!
+  node: ReceivedInvoice!
+}
+
+union SaveDraftInvoiceResult = Invoice | InvoiceNotEditable | InvoiceValidationFailed
+
+enum Severity {
+  ERROR
+  INFO
+  WARNING
+}
+
+type StatusCount {
+  count: Int!
+  status: InvoiceStatus!
+}
+
+type Subscription {
+  """
+  Live status of the documents of an invoice while they are generated and validated
+  """
+  documentProcessed(invoiceId: ID!): Document!
+
+  """A received invoice was processed for the current organization"""
+  invoiceReceived: ReceivedInvoice!
+}
+
+type User {
+  email: String!
+  id: ID!
+  locale: String!
+  name: String!
+}
+
+type ValidationIssue {
+  """Canonical model path for highlighting"""
+  field: String
+
+  """How to fix it"""
+  hint: String
+
+  """Plain-language message in the requested language"""
+  message: String!
+
+  """Rule id, e.g. BR-DE-15, or a schema error code"""
+  ruleId: String!
+  severity: Severity!
+
+  """Original validator text"""
+  technicalMessage: String!
+}
+
+type ValidationProblem {
+  documentId: String!
+  format: DocumentFormat!
+  invoiceId: String
+  label: String
+  reason: String
+  receivedInvoiceId: String
+  status: ProcessingStatus!
+  updatedAt: DateTime!
+}
+
+type ValidationReport {
+  errors: [ValidationIssue!]!
+  scenario: String
+  valid: Boolean!
+  validatorVersion: String
+  warnings: [ValidationIssue!]!
+}
+
+"""VAT breakdown per category and rate (BG-23)"""
+type VatBreakdown {
+  category: String!
+  exemptionReason: String
+  rate: Decimal
+  taxAmount: Money!
+  taxableAmount: Money!
+}
+
+type Webhook {
+  active: Boolean!
+  createdAt: DateTime!
+  deliveries(first: Int! = 25): [WebhookDelivery!]!
+  events: [String!]!
+  id: ID!
+  url: String!
+}
+
+type WebhookDelivery {
+  attempts: Int!
+  createdAt: DateTime!
+  deliveredAt: DateTime
+  error: String
+  eventId: String!
+  eventType: String!
+  id: ID!
+  responseStatus: Int
+  status: String!
+}
+
+input WebhookInput {
+  events: [String!]!
+  url: String!
+}
