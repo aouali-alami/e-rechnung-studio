@@ -1,0 +1,87 @@
+@import '@fontsource-variable/public-sans';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Tokens. One accent (form blue), warm neutral grays, status colors used only
+ * for validation results. Contrast of ink/muted on paper and surface meets WCAG AA.
+ */
+:root {
+  --paper: 247 247 245; /* #F7F7F5 */
+  --surface: 255 255 255;
+  --sunken: 240 239 236; /* #F0EFEC */
+  --ink: 29 31 35; /* #1D1F23 */
+  --muted: 94 97 104; /* #5E6168, 6.0:1 on paper */
+  --rule: 228 226 222; /* #E4E2DE */
+  --accent: 31 79 184; /* #1F4FB8, 7.1:1 on white */
+  --accent-ink: 255 255 255;
+  --accent-soft: 232 238 250;
+  --valid: 30 122 76; /* #1E7A4C */
+  --invalid: 179 38 30; /* #B3261E */
+  --pending: 138 90 0; /* #8A5A00 */
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --paper: 22 23 26; /* #16171A */
+  --surface: 30 32 36; /* #1E2024 */
+  --sunken: 38 40 45;
+  --ink: 236 237 239;
+  --muted: 161 164 171; /* 7.4:1 on paper */
+  --rule: 52 55 61;
+  --accent: 127 168 245; /* #7FA8F5 */
+  --accent-ink: 16 24 40;
+  --accent-soft: 34 45 70;
+  --valid: 96 196 140;
+  --invalid: 242 130 120;
+  --pending: 230 180 90;
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-paper text-ink font-sans text-base antialiased;
+    font-feature-settings: 'kern', 'liga';
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-paper;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-semibold tracking-tight;
+  }
+  /* Amounts and quantities line up in columns. */
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The validation seal: the one animated moment, when the result arrives. */
+@keyframes seal-in {
+  from {
+    transform: rotate(-14deg) scale(1.35);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(-6deg) scale(1);
+    opacity: 1;
+  }
+}
+.seal-arrive {
+  animation: seal-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
