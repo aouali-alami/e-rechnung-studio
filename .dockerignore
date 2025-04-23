@@ -1,0 +1,10 @@
+node_modules
+**/node_modules
+**/dist
+**/coverage
+.tools
+.git
+.env
+apps/web/src/gql
+test-results
+playwright-report

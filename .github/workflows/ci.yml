@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run test:coverage
+
+  kosit:
+    name: KoSIT validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ hashFiles('infra/versions.json') }}
+      - run: npm ci
+      - run: npm run tools:fetch
+      - name: Start the KoSIT validator daemon
+        run: |
+          npm run kosit:start > kosit.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8081/server/health > /dev/null && exit 0
+            sleep 2
+          done
+          cat kosit.log
+          exit 1
+      - run: npm run test:kosit
+
+  integration:
+    name: Integration, services and end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ hashFiles('infra/versions.json') }}
+      - run: cp .env.example .env
+      - name: Start PostgreSQL, Redis, S3, KoSIT and the PDF sidecars
+        run: docker compose up -d --build --wait postgres redis s3 kosit zugferd verapdf
+      - run: npm ci
+      - run: npm run tools:fetch
+      - run: npm run build
+      - name: Migrate the development database
+        run: node --env-file=.env scripts/db-setup.mjs
+      - run: npm run test:int
+      - run: npm run test:services
+      - name: GraphQL schema is up to date
+        run: |
+          npm run schema:emit -w @erechnung/api
+          git diff --exit-code apps/api/schema.graphql
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Start API, worker and web
+        run: |
+          npm run dev:api > api.log 2>&1 &
+          npm run dev:worker > worker.log 2>&1 &
+          npm run dev:web > web.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:3000/health > /dev/null && curl -sf http://127.0.0.1:5173 > /dev/null && exit 0
+            sleep 2
+          done
+          cat api.log worker.log web.log
+          exit 1
+      - run: npm run test:e2e
+      - if: failure()
+        run: |
+          cat api.log worker.log || true
+          docker compose logs --tail 200
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report

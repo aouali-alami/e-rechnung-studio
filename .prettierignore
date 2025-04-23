@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+package-lock.json
+test/fixtures
+*.md
+apps/web/src/gql
+.tools
+apps/api/schema.graphql

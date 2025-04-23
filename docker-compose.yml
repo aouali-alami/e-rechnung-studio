@@ -1,0 +1,108 @@
+# eRechnung Studio: the full stack, started with `cp .env.example .env && docker compose up --build`.
+# Not yet run end to end on the development machine (QUESTIONS.md Q14).
+# Web app: http://localhost:5173, API and Swagger: http://localhost:3000/docs
+
+x-app-env: &app-env
+  NODE_ENV: ${NODE_ENV:-production}
+  APP_DATABASE_URL: postgresql://erechnung_app:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB}
+  REDIS_URL: redis://redis:6379
+  S3_ENDPOINT: http://s3:9000
+  S3_REGION: ${S3_REGION:-eu-central-1}
+  S3_BUCKET: ${S3_BUCKET:-erechnung}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+  S3_SECRET_KEY: ${S3_SECRET_KEY}
+  KOSIT_URL: http://kosit:8080
+  ZUGFERD_URL: http://zugferd:8082
+  VERAPDF_URL: http://verapdf:8083
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+  DOWNLOAD_TOKEN_SECRET: ${DOWNLOAD_TOKEN_SECRET}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+  PUBLIC_API_URL: ${PUBLIC_WEB_URL:-http://localhost:5173}
+  WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:5173}
+  QUEUE_DASHBOARD_USER: ${QUEUE_DASHBOARD_USER:-admin}
+  QUEUE_DASHBOARD_PASSWORD: ${QUEUE_DASHBOARD_PASSWORD:-admin}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports: ['5433:5432']
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['6379:6379']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 20
+
+  s3:
+    # S3-compatible object storage (SeaweedFS). See QUESTIONS.md Q13 for why not MinIO.
+    image: chrislusf/seaweedfs:latest
+    command: server -dir=/data -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json -volume.max=10
+    ports: ['9000:9000']
+    volumes:
+      - s3data:/data
+      - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+
+  kosit:
+    build: ./infra/kosit
+    ports: ['8081:8080']
+
+  zugferd:
+    build: ./infra/zugferd
+    ports: ['8082:8082']
+
+  verapdf:
+    build: ./infra/verapdf
+    ports: ['8083:8083']
+
+  migrate:
+    build: { context: ., target: migrate }
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    build: { context: ., target: api }
+    environment: *app-env
+    ports: ['3000:3000']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      s3: { condition: service_started }
+      kosit: { condition: service_started }
+
+  worker:
+    build: { context: ., target: worker }
+    environment: *app-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      zugferd: { condition: service_started }
+      verapdf: { condition: service_started }
+
+  web:
+    build: { context: ., target: web }
+    ports: ['5173:80']
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  redisdata:
+  s3data:
