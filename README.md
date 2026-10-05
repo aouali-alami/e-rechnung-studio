@@ -11,7 +11,9 @@
 ![ZUGFeRD](https://img.shields.io/badge/ZUGFeRD-PDF%2FA--3-0b5394)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-![An invoice in eRechnung Studio, shown as a paper document with its validation seal](./docs/screenshots/desktop-light-en-invoice-detail.png)
+[![eRechnung Studio in 16 seconds: create, validate and receive e-invoices](./docs/promo.gif)](./docs/promo.mp4)
+
+<sub>▶ [Watch in full quality (MP4)](./docs/promo.mp4)</sub>
 
 ---
 
@@ -165,7 +167,8 @@ infra/
 ├── web/            # nginx config for the web image
 └── versions.json   # pinned versions and checksums
 scripts/            # local services, database setup, demo seed/reset, screenshots
-docs/               # BT mapping, deployment guide, screenshots
+docs/               # BT mapping, deployment guide, screenshots, promo video
+video/              # Remotion project that renders docs/promo.mp4 and docs/promo.gif
 ```
 
 ## Getting started
